@@ -1,0 +1,37 @@
+# Rumblefile — each `strip` runs against what changed on this branch.
+# A strip with `team:` only sees files CODEOWNERS assigns to that team.
+#
+# Available inside a strip:
+#   changed("glob"), added(..), deleted(..), changed?("glob")  – file names
+#   diff(path).added_lines / removed_lines  – [#<Line number, text>]
+#   content(path), base_content(path), exists?(path), repo_files("glob")
+#   fail / warn / message("text", file:, line:)
+
+# Controller changes must come with specs that assert authorization.
+strip "Controllers need authorization specs", team: "@acme/platform" do
+  changed("app/controllers/**/*_controller.rb").each do |file|
+    spec = file.sub(%r{\Aapp/}, "spec/").sub(/\.rb\z/, "_spec.rb")
+    if !exists?(spec)
+      fail "No spec found at #{spec}", file: file
+    elsif !changed?(spec)
+      warn "Controller changed but #{spec} did not", file: file
+    elsif content(spec) !~ /forbidden|unauthorized|authorize|pundit|cancan/i
+      warn "#{spec} doesn't appear to assert authorization", file: spec
+    end
+  end
+end
+
+# Cross-module coupling: touching billing means the invoicing suite must follow.
+strip "Billing changes must update invoicing specs" do
+  if changed?("app/models/billing/**/*.rb") && !changed?("spec/invoicing/**/*.rb")
+    warn "app/models/billing changed; spec/invoicing did not"
+  end
+end
+
+# Jobs stay thin: logic belongs in service objects, so no private methods.
+strip "Jobs delegate to service objects" do
+  changed("app/jobs/**/*_job.rb").each do |file|
+    line = content(file).each_line.with_index(1).find { |l, _| l =~ /^\s*private\b/ }
+    fail "Jobs must not need private methods; move logic into a service object", file: file, line: line&.last if line
+  end
+end
