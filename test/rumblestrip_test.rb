@@ -163,3 +163,56 @@ class HooksTest < Minitest::Test
     end
   end
 end
+
+class ImportTest < Minitest::Test
+  def with_files(files)
+    Dir.mktmpdir do |dir|
+      files.each do |path, body|
+        FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+        File.write(File.join(dir, path), body)
+      end
+      yield File.join(dir, "Rumblefile")
+    end
+  end
+
+  def load_strips(path) = Rumblestrip::Rumblefile.load(path).strips.map { |s| [s.name, s.team] }
+
+  def test_import_is_relative_nested_sorted_and_inherits_team
+    with_files(
+      "Rumblefile" => %(team("@org/jobs") { import "rumble/jobs/*.rumble" }\nstrip("root") { }),
+      "rumble/jobs/b.rumble" => %(strip("b") { }),
+      "rumble/jobs/a.rumble" => %(import "../nested.rumble"\nstrip("a") { }),
+      "rumble/nested.rumble" => %(strip("nested") { })
+    ) do |root|
+      assert_equal [["nested", "@org/jobs"], ["a", "@org/jobs"], ["b", "@org/jobs"], ["root", nil]], load_strips(root)
+    end
+  end
+
+  def test_repeat_and_cyclic_imports_evaluate_once
+    with_files(
+      "Rumblefile" => %(import "a.rumble", "*.rumble"),
+      "a.rumble" => %(import "Rumblefile"\nstrip("a") { })
+    ) do |root|
+      assert_equal [["a", nil]], load_strips(root)
+    end
+  end
+
+  def test_import_matching_nothing_is_an_error
+    with_files("Rumblefile" => %(import "rumble/*.rumble")) do |root|
+      error = assert_raises(Rumblestrip::Error) { load_strips(root) }
+      assert_match(/matched no files/, error.message)
+    end
+  end
+
+  def test_same_strip_name_in_two_teams_reports_separately
+    findings = %w[@org/a @org/b].map do |team|
+      Rumblestrip::Finding.new(severity: :warn, message: "w", strip: "specs", team: team)
+    end
+    out = StringIO.new
+    result = Rumblestrip::Result.new(findings: findings, ran: [], skipped: [])
+    diff = Struct.new(:paths, :base).new([], "main")
+    Rumblestrip::Reporter.new(io: out, color: false).report(result, diff)
+    assert_match(/specs  @org\/a/, out.string)
+    assert_match(/specs  @org\/b/, out.string)
+  end
+end

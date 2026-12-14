@@ -6,6 +6,10 @@
 #   diff(path).added_lines / removed_lines  – [#<Line number, text>]
 #   content(path), base_content(path), exists?(path), repo_files("glob")
 #   fail / warn / message("text", file:, line:)
+#
+# Split strips across files (paths and globs are relative to this file):
+#   import "rumble/shared.rumble"
+#   team("@acme/platform") { import "rumble/platform/*.rumble" }
 
 # Controller changes must come with specs that assert authorization.
 strip "Controllers need authorization specs", team: "@acme/platform" do

@@ -4,7 +4,7 @@ A local, CODEOWNERS-aware diff linter inspired by [Danger](https://github.com/da
 Write **Strips** in a `Rumblefile`; each one inspects what changed on your branch and
 warns or fails on heuristic rules, scoped to the teams named in `CODEOWNERS`.
 
-> Status: 0.1 — early and unstable. The API will change before 1.0.
+> Status: 0.2 — early and unstable. The API will change before 1.0.
 
 ```ruby
 strip "Jobs must not grow private methods", team: "@org/integrations" do
@@ -38,5 +38,25 @@ stderr so the agent can fix them. Only failures block; warnings never do. `RUMBL
 both. Existing hooks that rumble didn't write are left alone unless you pass `--force`; use
 `--hooks-dir DIR` to pick a directory other than `.githooks`. Other clones need
 `git config core.hooksPath .githooks` once.
+
+### Split strips across files
+
+A large team can keep strips in separate files and `import` them from the root `Rumblefile`:
+
+```ruby
+# Rumblefile
+import "rumble/shared.rumble"
+
+team "@org/integrations" do
+  import "rumble/integrations/*.rumble" # these strips are scoped to @org/integrations
+end
+```
+
+- Paths and globs are relative to the file doing the import, so imported files can import others.
+- A path or glob that matches nothing is an error, so a typo can't silently drop checks.
+- A file is evaluated once per team, so overlapping globs and import cycles are safe.
+- `helpers` are shared by every strip, whichever file defines them; a later method of the same name wins.
+
+Add a `CODEOWNERS` rule such as `rumble/integrations/ @org/integrations` so each team reviews its own strips.
 
 See `examples/Rumblefile` for the available DSL.
