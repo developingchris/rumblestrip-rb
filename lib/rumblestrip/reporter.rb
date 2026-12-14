@@ -16,8 +16,7 @@ module Rumblestrip
       all = result.findings
       shown = @quiet ? all.select { |f| f.severity == :fail } : all
       @io.puts paint("\e[1m", "Rumblestrip — #{diff.paths.size} changed file(s) vs #{diff.base}")
-      shown.group_by(&:strip).each do |name, fs|
-        team = fs.first.team
+      shown.group_by { |f| [f.strip, f.team] }.each do |(name, team), fs|
         @io.puts "\n#{paint("\e[1m", name)}#{team ? paint("\e[2m", "  #{team}") : ''}"
         fs.each do |f|
           color, label, icon = STYLE[f.severity]
